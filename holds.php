@@ -67,11 +67,13 @@ require __DIR__ . '/partials/header.php';
         <td>
             <?php if ($h['Status'] === 'waiting'): ?>
             <form method="post" class="d-inline">
+                <?= csrf_field() ?>
                 <input type="hidden" name="hold_id" value="<?= e($h['Hold_id']) ?>">
                 <input type="hidden" name="hold_action" value="ready">
                 <button class="btn btn-sm btn-success">Mark Ready</button>
             </form>
             <form method="post" class="d-inline">
+                <?= csrf_field() ?>
                 <input type="hidden" name="hold_id" value="<?= e($h['Hold_id']) ?>">
                 <input type="hidden" name="hold_action" value="cancelled">
                 <button class="btn btn-sm btn-outline-danger">Cancel</button>

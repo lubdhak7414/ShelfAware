@@ -12,5 +12,6 @@ define('LOAN_DAYS', 14);
 define('FINE_PER_DAY', 0.50);
 
 if (session_status() === PHP_SESSION_NONE) {
+    session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax']);
     session_start();
 }

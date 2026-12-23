@@ -11,15 +11,21 @@ $msg    = '';
 $error  = '';
 
 // DELETE
-if ($action === 'delete' && isset($_GET['id'])) {
-    $id   = (int)$_GET['id'];
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_id'])) {
     $stmt = $pdo->prepare("DELETE FROM book WHERE Book_id = ?");
-    $stmt->execute([$id]);
-    redirect('/manage_books.php?deleted=1');
+    try {
+        $stmt->execute([(int)$_POST['delete_id']]);
+        redirect('/manage_books.php?deleted=1');
+    } catch (PDOException $ex) {
+        if ($ex->getCode() !== '23000') {
+            throw $ex;
+        }
+        $error = 'This book has loans, holds or reviews on record and cannot be deleted.';
+    }
 }
 
 // ADD / EDIT POST
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['delete_id'])) {
     $title = trim($_POST['title'] ?? '');
     $author= trim($_POST['author'] ?? '');
     $isbn  = trim($_POST['isbn'] ?? '');
@@ -30,6 +36,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($title === '' || $author === '') {
         $error = 'Title and Author are required.';
+    } elseif ($total < 0 || $avail < 0 || $avail > $total) {
+        $error = 'Available copies must be between 0 and the total.';
     } elseif (isset($_POST['book_id']) && $_POST['book_id'] !== '') {
         $bid  = (int)$_POST['book_id'];
         $stmt = $pdo->prepare("UPDATE book SET Title=?, Author=?, ISBN=?, Category_id=?, CopiesTotal=?, CopiesAvailable=?, Year=? WHERE Book_id=?");
@@ -73,6 +81,7 @@ require __DIR__ . '/partials/header.php';
     <div class="card-header"><?= $action === 'edit' ? 'Edit Book' : 'Add New Book' ?></div>
     <div class="card-body">
         <form method="post">
+            <?= csrf_field() ?>
             <?php if ($edit_book): ?>
             <input type="hidden" name="book_id" value="<?= e($edit_book['Book_id']) ?>">
             <?php endif; ?>
@@ -148,9 +157,12 @@ require __DIR__ . '/partials/header.php';
         <td>
             <a href="/manage_books.php?action=edit&id=<?= e($b['Book_id']) ?>"
                class="btn btn-sm btn-outline-primary">Edit</a>
-            <a href="/manage_books.php?action=delete&id=<?= e($b['Book_id']) ?>"
-               class="btn btn-sm btn-outline-danger"
-               onclick="return confirm('Delete this book?')">Delete</a>
+            <form method="post" action="/manage_books.php" class="d-inline">
+                <?= csrf_field() ?>
+                <input type="hidden" name="delete_id" value="<?= e($b['Book_id']) ?>">
+                <button type="submit" class="btn btn-sm btn-outline-danger"
+                        onclick="return confirm('Delete this book?')">Delete</button>
+            </form>
         </td>
     </tr>
     <?php endforeach; ?>

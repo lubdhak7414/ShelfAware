@@ -46,8 +46,8 @@ require __DIR__ . '/partials/header.php';
     <tbody>
     <?php foreach ($loans as $l): ?>
     <?php
-        $overdue   = !$l['ReturnDate'] && strtotime($l['DueDate']) < time();
-        $can_renew = !$l['ReturnDate'] && (int)$l['renewals'] < 2 && (int)$l['WaitingHolds'] === 0;
+        $overdue   = !$l['ReturnDate'] && $l['DueDate'] < date('Y-m-d');
+        $can_renew = !$l['ReturnDate'] && !$overdue && (int)$l['renewals'] < 2 && (int)$l['WaitingHolds'] === 0;
     ?>
     <tr class="<?= $overdue ? 'table-danger' : '' ?>">
         <td><?= e($l['Title']) ?></td>

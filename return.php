@@ -25,8 +25,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $pdo->beginTransaction();
 
-            $stmt = $pdo->prepare("UPDATE loan SET ReturnDate = CURDATE() WHERE Loan_id = ?");
+            $stmt = $pdo->prepare("UPDATE loan SET ReturnDate = CURDATE() WHERE Loan_id = ? AND ReturnDate IS NULL");
             $stmt->execute([$loan_id]);
+            if ($stmt->rowCount() === 0) {
+                $pdo->rollBack();
+                redirect('/return.php');
+            }
 
             // Calculate fine if overdue. Compare date-only so time-of-day
             // doesn't accidentally trigger a fine on the due date itself.
@@ -89,6 +93,7 @@ require __DIR__ . '/partials/header.php';
 <div class="card mb-4">
     <div class="card-body">
         <form method="post">
+            <?= csrf_field() ?>
             <div class="row g-3 align-items-end">
                 <div class="col-md-8">
                     <label class="form-label">Select Loan to Return</label>

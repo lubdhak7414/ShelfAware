@@ -30,6 +30,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'Loan not found or you do not have permission to renew it.';
         } elseif ((int)$loan['renewals'] >= 2) {
             $error = 'This loan has already been renewed the maximum number of times (2). Please return the book.';
+        } elseif ($loan['DueDate'] < date('Y-m-d')) {
+            $error = 'Overdue loans cannot be renewed. Please return the book.';
         } else {
             // Check for an active hold (Status = waiting) on this book
             $hold_stmt = $pdo->prepare(
@@ -46,9 +48,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     "UPDATE loan
                      SET DueDate = DATE_ADD(DueDate, INTERVAL 14 DAY),
                          renewals = renewals + 1
-                     WHERE Loan_id = ?"
+                     WHERE Loan_id = ? AND renewals < 2 AND ReturnDate IS NULL AND DueDate >= CURDATE()"
                 );
                 $stmt->execute([$loan_id]);
+                if ($stmt->rowCount() === 0) {
+                    redirect('/renew.php');
+                }
                 $msg = 'Loan renewed successfully for "' . htmlspecialchars($loan['Title']) . '". Your new due date is 14 days from the previous due date.';
             }
         }
@@ -92,8 +97,8 @@ require __DIR__ . '/partials/header.php';
     <tbody>
     <?php foreach ($active_loans as $l): ?>
     <?php
-        $overdue     = strtotime($l['DueDate']) < time();
-        $can_renew   = (int)$l['renewals'] < 2 && (int)$l['WaitingHolds'] === 0;
+        $overdue     = $l['DueDate'] < date('Y-m-d');
+        $can_renew   = !$overdue && (int)$l['renewals'] < 2 && (int)$l['WaitingHolds'] === 0;
         $row_class   = $overdue ? 'table-danger' : '';
     ?>
     <tr class="<?= $row_class ?>">
@@ -113,11 +118,14 @@ require __DIR__ . '/partials/header.php';
         <td>
             <?php if ($can_renew): ?>
             <form method="post" class="d-inline">
+                <?= csrf_field() ?>
                 <input type="hidden" name="loan_id" value="<?= e($l['Loan_id']) ?>">
                 <button type="submit" class="btn btn-sm btn-primary">Renew (+14 days)</button>
             </form>
             <?php elseif ((int)$l['renewals'] >= 2): ?>
             <span class="text-muted small">Max renewals reached</span>
+            <?php elseif ($overdue): ?>
+            <span class="text-muted small">Overdue</span>
             <?php else: ?>
             <span class="text-muted small">Hold by another member</span>
             <?php endif; ?>

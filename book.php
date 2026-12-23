@@ -23,15 +23,32 @@ if (!$book) {
 $message = '';
 $error   = '';
 
+// Members may only review books they have borrowed and returned
+$has_returned = false;
+if (!empty($_SESSION['member_id'])) {
+    $stmt = $pdo->prepare("SELECT 1 FROM loan WHERE Book_id = ? AND Member_id = ? AND ReturnDate IS NOT NULL LIMIT 1");
+    $stmt->execute([$id, $_SESSION['member_id']]);
+    $has_returned = (bool)$stmt->fetch();
+}
+
 // Handle hold request
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['place_hold'])) {
     if (empty($_SESSION['member_id'])) {
         redirect('/login.php?next=/book.php?id=' . $id);
     }
     $mid  = $_SESSION['member_id'];
-    $stmt = $pdo->prepare("INSERT INTO hold (Book_id, Member_id, PlacedAt, Status) VALUES (?, ?, NOW(), 'waiting')");
-    $stmt->execute([$id, $mid]);
-    $message = 'Hold placed successfully.';
+    $stmt = $pdo->prepare("SELECT 1 FROM hold WHERE Book_id = ? AND Member_id = ? AND Status = 'waiting'
+                           UNION SELECT 1 FROM loan WHERE Book_id = ? AND Member_id = ? AND ReturnDate IS NULL");
+    $stmt->execute([$id, $mid, $id, $mid]);
+    if ((int)$book['CopiesAvailable'] > 0) {
+        $error = 'This book is available now, so no hold is needed.';
+    } elseif ($stmt->fetch()) {
+        $error = 'You already have a hold or an active loan for this book.';
+    } else {
+        $stmt = $pdo->prepare("INSERT INTO hold (Book_id, Member_id, PlacedAt, Status) VALUES (?, ?, NOW(), 'waiting')");
+        $stmt->execute([$id, $mid]);
+        $message = 'Hold placed successfully.';
+    }
 }
 
 // Handle review submission
@@ -44,9 +61,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_review'])) {
     $rating  = max(1, min(5, $rating));
     $comment = trim($_POST['comment'] ?? '');
 
-    $stmt = $pdo->prepare("INSERT INTO review (Book_id, Member_id, Rating, Comment, CreatedAt) VALUES (?, ?, ?, ?, NOW())");
-    $stmt->execute([$id, $mid, $rating, $comment]);
-    $message = 'Review submitted. Thank you!';
+    if ($has_returned) {
+        $stmt = $pdo->prepare("INSERT INTO review (Book_id, Member_id, Rating, Comment, CreatedAt) VALUES (?, ?, ?, ?, NOW())");
+        $stmt->execute([$id, $mid, $rating, $comment]);
+        $message = 'Review submitted. Thank you!';
+    } else {
+        $error = 'You can review a book after you have borrowed and returned it.';
+    }
 }
 
 // Average rating
@@ -66,6 +87,9 @@ require __DIR__ . '/partials/header.php';
 
 <?php if ($message): ?>
 <div class="alert alert-success"><?= e($message) ?></div>
+<?php endif; ?>
+<?php if ($error): ?>
+<div class="alert alert-danger"><?= e($error) ?></div>
 <?php endif; ?>
 
 <div class="row">
@@ -89,6 +113,7 @@ require __DIR__ . '/partials/header.php';
 
         <?php if ((int)$book['CopiesAvailable'] === 0 && !empty($_SESSION['member_id'])): ?>
         <form method="post">
+            <?= csrf_field() ?>
             <button type="submit" name="place_hold" class="btn btn-warning mb-4">Place a Hold</button>
         </form>
         <?php elseif ((int)$book['CopiesAvailable'] === 0): ?>
@@ -115,11 +140,12 @@ require __DIR__ . '/partials/header.php';
         <?php endforeach; ?>
         <?php endif; ?>
 
-        <?php if (!empty($_SESSION['member_id'])): ?>
+        <?php if ($has_returned): ?>
         <div class="card mt-3">
             <div class="card-header">Write a Review</div>
             <div class="card-body">
                 <form method="post">
+                    <?= csrf_field() ?>
                     <div class="mb-3">
                         <label class="form-label">Rating</label>
                         <select class="form-select w-auto" name="rating">

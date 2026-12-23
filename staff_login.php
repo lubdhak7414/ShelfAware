@@ -16,6 +16,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $staff = $stmt->fetch();
 
     if ($staff && password_verify($pass, $staff['Password'])) {
+        session_regenerate_id(true);
         $_SESSION['staff_id']       = $staff['Staff_id'];
         $_SESSION['staff_username'] = $staff['Username'];
         $_SESSION['staff_role']     = $staff['Role'];
@@ -38,6 +39,7 @@ require __DIR__ . '/partials/header.php';
 <?php endif; ?>
 
 <form method="post">
+    <?= csrf_field() ?>
     <div class="mb-3">
         <label for="username" class="form-label">Username</label>
         <input type="text" class="form-control" id="username" name="username"

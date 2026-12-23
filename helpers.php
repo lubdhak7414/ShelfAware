@@ -51,3 +51,15 @@ function asset(string $path): string
 {
     return '/' . ltrim($path, '/');
 }
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
+    && !hash_equals($_SESSION['csrf'] ?? '', is_string($_POST['csrf'] ?? null) ? $_POST['csrf'] : '')) {
+    http_response_code(403);
+    exit('Invalid or expired form token. Go back, reload the page and try again.');
+}
+
+function csrf_field(): string
+{
+    $_SESSION['csrf'] ??= bin2hex(random_bytes(32));
+    return '<input type="hidden" name="csrf" value="' . $_SESSION['csrf'] . '">';
+}

@@ -32,11 +32,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_staff'])) {
 }
 
 // Delete staff
-if (isset($_GET['delete_staff'])) {
-    $sid = (int)$_GET['delete_staff'];
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_staff'])) {
+    $sid = (int)$_POST['delete_staff'];
     if ($sid !== (int)$_SESSION['staff_id']) {
         $stmt = $pdo->prepare("DELETE FROM staff WHERE Staff_id = ?");
-        $stmt->execute([$sid]);
+        try {
+            $stmt->execute([$sid]);
+        } catch (PDOException $ex) {
+            if ($ex->getCode() !== '23000') {
+                throw $ex;
+            }
+            redirect('/staff_admin.php?in_use=1');
+        }
         $stmt = $pdo->prepare("INSERT INTO activity_log (Staff_id, Action, EntityType, EntityId, CreatedAt) VALUES (?, 'Deleted staff account', 'staff', ?, NOW())");
         $stmt->execute([$_SESSION['staff_id'], $sid]);
         redirect('/staff_admin.php?deleted=1');
@@ -58,6 +65,7 @@ require __DIR__ . '/partials/header.php';
 
 <?php if ($msg):   ?><div class="alert alert-success"><?= e($msg) ?></div><?php endif; ?>
 <?php if ($error): ?><div class="alert alert-danger"><?= e($error) ?></div><?php endif; ?>
+<?php if (!empty($_GET['in_use'])): ?><div class="alert alert-danger">This account has activity on record and cannot be removed.</div><?php endif; ?>
 <?php if (!empty($_GET['deleted'])): ?><div class="alert alert-warning">Staff account deleted.</div><?php endif; ?>
 
 <div class="row g-4">
@@ -73,9 +81,12 @@ require __DIR__ . '/partials/header.php';
                 <td><span class="badge bg-secondary"><?= e($s['Role']) ?></span></td>
                 <td>
                     <?php if ($s['Staff_id'] != $_SESSION['staff_id']): ?>
-                    <a href="/staff_admin.php?delete_staff=<?= e($s['Staff_id']) ?>"
-                       class="btn btn-sm btn-outline-danger"
-                       onclick="return confirm('Remove this account?')">Remove</a>
+                    <form method="post" action="/staff_admin.php">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="delete_staff" value="<?= e($s['Staff_id']) ?>">
+                        <button type="submit" class="btn btn-sm btn-outline-danger"
+                                onclick="return confirm('Remove this account?')">Remove</button>
+                    </form>
                     <?php endif; ?>
                 </td>
             </tr>
@@ -85,6 +96,7 @@ require __DIR__ . '/partials/header.php';
 
         <h5 class="mt-4">Add Staff Account</h5>
         <form method="post">
+            <?= csrf_field() ?>
             <div class="mb-2">
                 <input type="text" class="form-control form-control-sm" name="username" placeholder="Username" required>
             </div>
