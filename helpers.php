@@ -53,7 +53,7 @@ function asset(string $path): string
 }
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
-    && !hash_equals($_SESSION['csrf'] ?? '', is_string($_POST['csrf'] ?? null) ? $_POST['csrf'] : '')) {
+    && (empty($_SESSION['csrf']) || !hash_equals($_SESSION['csrf'], is_string($_POST['csrf'] ?? null) ? $_POST['csrf'] : ''))) {
     http_response_code(403);
     exit('Invalid or expired form token. Go back, reload the page and try again.');
 }
