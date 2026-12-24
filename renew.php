@@ -54,7 +54,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($stmt->rowCount() === 0) {
                     redirect('/renew.php');
                 }
-                $msg = 'Loan renewed successfully for "' . htmlspecialchars($loan['Title']) . '". Your new due date is 14 days from the previous due date.';
+                $msg = 'Loan renewed successfully for "' . $loan['Title'] . '". Your new due date is 14 days from the previous due date.';
             }
         }
     }

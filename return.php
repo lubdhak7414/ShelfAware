@@ -75,7 +75,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $pdo->commit();
 
-            $msg = 'Return processed for "' . htmlspecialchars($loan['Title']) . '".';
+            $msg = 'Return processed for "' . $loan['Title'] . '".';
             if ($fine_added !== null) {
                 $msg .= ' Fine of $' . number_format($fine_added, 2) . ' applied.';
             }
@@ -110,7 +110,7 @@ require __DIR__ . '/partials/header.php';
                     <select class="form-select" name="loan_id" required>
                         <option value="">— Choose a loan —</option>
                         <?php foreach ($loans as $l): ?>
-                        <?php $overdue = strtotime($l['DueDate']) < time(); ?>
+                        <?php $overdue = $l['DueDate'] < date('Y-m-d'); ?>
                         <option value="<?= e($l['Loan_id']) ?>">
                             <?= e($l['Title']) ?> — <?= e($l['MemberName']) ?>
                             (due <?= e($l['DueDate']) ?><?= $overdue ? ' — OVERDUE' : '' ?>)
@@ -131,7 +131,7 @@ require __DIR__ . '/partials/header.php';
     <thead><tr><th>Book</th><th>Member</th><th>Loan Date</th><th>Due Date</th><th>Status</th></tr></thead>
     <tbody>
     <?php foreach ($loans as $l): ?>
-    <?php $overdue = strtotime($l['DueDate']) < time(); ?>
+    <?php $overdue = $l['DueDate'] < date('Y-m-d'); ?>
     <tr class="<?= $overdue ? 'table-danger' : '' ?>">
         <td><?= e($l['Title']) ?></td>
         <td><?= e($l['MemberName']) ?></td>

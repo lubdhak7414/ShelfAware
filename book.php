@@ -95,7 +95,7 @@ $stmt = $pdo->prepare("SELECT r.*, m.Name AS MemberName FROM review r JOIN membe
 $stmt->execute([$id]);
 $reviews = $stmt->fetchAll();
 
-$pageTitle = e($book['Title']) . ' — ' . APP_NAME;
+$pageTitle = $book['Title'] . ' — ' . APP_NAME;
 require __DIR__ . '/partials/header.php';
 ?>
 

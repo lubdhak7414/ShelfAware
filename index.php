@@ -5,11 +5,13 @@ require_once __DIR__ . '/helpers.php';
 
 $pdo = get_pdo();
 
-$search        = trim($_GET['q'] ?? '');
-$author_search = trim($_GET['author'] ?? '');
+// Array values such as ?q[]=1 are treated as empty
+$get           = fn(string $k): string => is_string($_GET[$k] ?? null) ? $_GET[$k] : '';
+$search        = trim($get('q'));
+$author_search = trim($get('author'));
 $cat_id        = (int)($_GET['cat'] ?? 0);
 $available_only = !empty($_GET['available']);
-$sort          = $_GET['sort'] ?? 'title_asc';
+$sort          = $get('sort') ?: 'title_asc';
 $page          = max(1, (int)($_GET['page'] ?? 1));
 $per_page      = 25;
 
