@@ -20,14 +20,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_staff'])) {
         $error = 'All fields are required.';
     } else {
         $hash = password_hash($pass, PASSWORD_BCRYPT);
-        $stmt = $pdo->prepare("INSERT INTO staff (Username, Password, Email, Role) VALUES (?, ?, ?, ?)");
-        $stmt->execute([$username, $hash, $email, $role]);
+        // The account and its log entry are saved together or not at all
+        try {
+            $pdo->beginTransaction();
+            $stmt = $pdo->prepare("INSERT INTO staff (Username, Password, Email, Role) VALUES (?, ?, ?, ?)");
+            $stmt->execute([$username, $hash, $email, $role]);
 
-        $new_id = $pdo->lastInsertId();
-        $action = 'Added staff account: ' . $username;
-        $stmt   = $pdo->prepare("INSERT INTO activity_log (Staff_id, Action, EntityType, EntityId, CreatedAt) VALUES (?, ?, 'staff', ?, NOW())");
-        $stmt->execute([$_SESSION['staff_id'], $action, $new_id]);
-        $msg = 'Staff account created.';
+            $new_id = $pdo->lastInsertId();
+            $action = 'Added staff account: ' . $username;
+            $stmt   = $pdo->prepare("INSERT INTO activity_log (Staff_id, Action, EntityType, EntityId, CreatedAt) VALUES (?, ?, 'staff', ?, NOW())");
+            $stmt->execute([$_SESSION['staff_id'], $action, $new_id]);
+            $pdo->commit();
+            $msg = 'Staff account created.';
+        } catch (PDOException $ex) {
+            $pdo->rollBack();
+            if ($ex->getCode() !== '23000') {
+                throw $ex;
+            }
+            $error = 'That username is already in use.';
+        }
     }
 }
 

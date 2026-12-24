@@ -17,6 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($member && password_verify($pass, $member['Password'])) {
         session_regenerate_id(true);
+        $_SESSION = [];
         $_SESSION['member_id']   = $member['Member_id'];
         $_SESSION['member_name'] = $member['Name'];
         $next = $_GET['next'] ?? '/my_account.php';

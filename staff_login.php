@@ -17,6 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($staff && password_verify($pass, $staff['Password'])) {
         session_regenerate_id(true);
+        $_SESSION = [];
         $_SESSION['staff_id']       = $staff['Staff_id'];
         $_SESSION['staff_username'] = $staff['Username'];
         $_SESSION['staff_role']     = $staff['Role'];
