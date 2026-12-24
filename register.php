@@ -20,9 +20,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // Prepared statement to prevent SQL injection
         $stmt = $pdo->prepare("INSERT INTO member (Name, Email, Phone, JoinDate, Password) VALUES (?, ?, ?, CURDATE(), ?)");
-        $stmt->execute([$name, $email, $phone, $hash]);
-
-        redirect('/login.php?registered=1');
+        try {
+            $stmt->execute([$name, $email, $phone, $hash]);
+            redirect('/login.php?registered=1');
+        } catch (PDOException $ex) {
+            if ($ex->getCode() !== '23000') {
+                throw $ex;
+            }
+            $error = 'That email address is already registered.';
+        }
     }
 }
 
@@ -39,6 +45,7 @@ require __DIR__ . '/partials/header.php';
 <?php endif; ?>
 
 <form method="post">
+    <?= csrf_field() ?>
     <div class="mb-3">
         <label for="name" class="form-label">Full Name</label>
         <input type="text" class="form-control" id="name" name="name"

@@ -30,12 +30,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'Loan not found or you do not have permission to renew it.';
         } elseif ((int)$loan['renewals'] >= 2) {
             $error = 'This loan has already been renewed the maximum number of times (2). Please return the book.';
+        } elseif ($loan['DueDate'] < date('Y-m-d')) {
+            $error = 'Overdue loans cannot be renewed. Please return the book.';
         } else {
             // Check for an active hold (Status = waiting) on this book
             $hold_stmt = $pdo->prepare(
-                "SELECT 1 FROM hold WHERE Book_id = ? AND Status = 'waiting' LIMIT 1"
+                "SELECT 1 FROM hold WHERE Book_id = ? AND Status = 'waiting' AND Member_id <> ? LIMIT 1"
             );
-            $hold_stmt->execute([$loan['Book_id']]);
+            $hold_stmt->execute([$loan['Book_id'], $mid]);
             $has_hold = $hold_stmt->fetch();
 
             if ($has_hold) {
@@ -46,10 +48,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     "UPDATE loan
                      SET DueDate = DATE_ADD(DueDate, INTERVAL 14 DAY),
                          renewals = renewals + 1
-                     WHERE Loan_id = ?"
+                     WHERE Loan_id = ? AND renewals < 2 AND ReturnDate IS NULL AND DueDate >= CURDATE()"
                 );
                 $stmt->execute([$loan_id]);
-                $msg = 'Loan renewed successfully for "' . htmlspecialchars($loan['Title']) . '". Your new due date is 14 days from the previous due date.';
+                if ($stmt->rowCount() === 0) {
+                    redirect('/renew.php');
+                }
+                $msg = 'Loan renewed successfully for "' . $loan['Title'] . '". Your new due date is 14 days from the previous due date.';
             }
         }
     }
@@ -58,7 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // Fetch active loans for this member to show the renew form
 $stmt = $pdo->prepare(
     "SELECT l.*, b.Title, b.Book_id,
-            (SELECT COUNT(1) FROM hold h WHERE h.Book_id = l.Book_id AND h.Status = 'waiting') AS WaitingHolds
+            (SELECT COUNT(1) FROM hold h WHERE h.Book_id = l.Book_id AND h.Status = 'waiting' AND h.Member_id <> l.Member_id) AS WaitingHolds
      FROM loan l
      JOIN book b ON l.Book_id = b.Book_id
      WHERE l.Member_id = ? AND l.ReturnDate IS NULL
@@ -92,8 +97,8 @@ require __DIR__ . '/partials/header.php';
     <tbody>
     <?php foreach ($active_loans as $l): ?>
     <?php
-        $overdue     = strtotime($l['DueDate']) < time();
-        $can_renew   = (int)$l['renewals'] < 2 && (int)$l['WaitingHolds'] === 0;
+        $overdue     = $l['DueDate'] < date('Y-m-d');
+        $can_renew   = !$overdue && (int)$l['renewals'] < 2 && (int)$l['WaitingHolds'] === 0;
         $row_class   = $overdue ? 'table-danger' : '';
     ?>
     <tr class="<?= $row_class ?>">
@@ -113,11 +118,14 @@ require __DIR__ . '/partials/header.php';
         <td>
             <?php if ($can_renew): ?>
             <form method="post" class="d-inline">
+                <?= csrf_field() ?>
                 <input type="hidden" name="loan_id" value="<?= e($l['Loan_id']) ?>">
                 <button type="submit" class="btn btn-sm btn-primary">Renew (+14 days)</button>
             </form>
             <?php elseif ((int)$l['renewals'] >= 2): ?>
             <span class="text-muted small">Max renewals reached</span>
+            <?php elseif ($overdue): ?>
+            <span class="text-muted small">Overdue</span>
             <?php else: ?>
             <span class="text-muted small">Hold by another member</span>
             <?php endif; ?>

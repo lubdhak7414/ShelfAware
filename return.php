@@ -25,8 +25,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $pdo->beginTransaction();
 
-            $stmt = $pdo->prepare("UPDATE loan SET ReturnDate = CURDATE() WHERE Loan_id = ?");
+            $stmt = $pdo->prepare("UPDATE loan SET ReturnDate = CURDATE() WHERE Loan_id = ? AND ReturnDate IS NULL");
             $stmt->execute([$loan_id]);
+            if ($stmt->rowCount() === 0) {
+                $pdo->rollBack();
+                redirect('/return.php');
+            }
 
             // Calculate fine if overdue. Compare date-only so time-of-day
             // doesn't accidentally trigger a fine on the due date itself.
@@ -37,9 +41,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($diff->invert && $diff->days > 0) {
                 $days   = $diff->days;
                 $amount = $days * FINE_PER_DAY;
-                $stmt   = $pdo->prepare("INSERT INTO fine (Loan_id, Amount, Paid) VALUES (?, ?, 0)");
-                $stmt->execute([$loan_id, $amount]);
-                $fine_added = $amount;
+                // A loan has one fine: raise an unpaid one instead of adding a second
+                $stmt = $pdo->prepare("SELECT Fine_id, Paid FROM fine WHERE Loan_id = ? ORDER BY Fine_id LIMIT 1 FOR UPDATE");
+                $stmt->execute([$loan_id]);
+                $existing = $stmt->fetch();
+                if (!$existing) {
+                    $stmt = $pdo->prepare("INSERT INTO fine (Loan_id, Amount, Paid) VALUES (?, ?, 0)");
+                    $stmt->execute([$loan_id, $amount]);
+                    $fine_added = $amount;
+                } elseif (!$existing['Paid']) {
+                    $stmt = $pdo->prepare("UPDATE fine SET Amount = ? WHERE Fine_id = ?");
+                    $stmt->execute([$amount, $existing['Fine_id']]);
+                    $fine_added = $amount;
+                }
             }
 
             // Restore copy count
@@ -61,7 +75,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $pdo->commit();
 
-            $msg = 'Return processed for "' . htmlspecialchars($loan['Title']) . '".';
+            $msg = 'Return processed for "' . $loan['Title'] . '".';
             if ($fine_added !== null) {
                 $msg .= ' Fine of $' . number_format($fine_added, 2) . ' applied.';
             }
@@ -89,13 +103,14 @@ require __DIR__ . '/partials/header.php';
 <div class="card mb-4">
     <div class="card-body">
         <form method="post">
+            <?= csrf_field() ?>
             <div class="row g-3 align-items-end">
                 <div class="col-md-8">
                     <label class="form-label">Select Loan to Return</label>
                     <select class="form-select" name="loan_id" required>
                         <option value="">— Choose a loan —</option>
                         <?php foreach ($loans as $l): ?>
-                        <?php $overdue = strtotime($l['DueDate']) < time(); ?>
+                        <?php $overdue = $l['DueDate'] < date('Y-m-d'); ?>
                         <option value="<?= e($l['Loan_id']) ?>">
                             <?= e($l['Title']) ?> — <?= e($l['MemberName']) ?>
                             (due <?= e($l['DueDate']) ?><?= $overdue ? ' — OVERDUE' : '' ?>)
@@ -116,7 +131,7 @@ require __DIR__ . '/partials/header.php';
     <thead><tr><th>Book</th><th>Member</th><th>Loan Date</th><th>Due Date</th><th>Status</th></tr></thead>
     <tbody>
     <?php foreach ($loans as $l): ?>
-    <?php $overdue = strtotime($l['DueDate']) < time(); ?>
+    <?php $overdue = $l['DueDate'] < date('Y-m-d'); ?>
     <tr class="<?= $overdue ? 'table-danger' : '' ?>">
         <td><?= e($l['Title']) ?></td>
         <td><?= e($l['MemberName']) ?></td>

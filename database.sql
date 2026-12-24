@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS hold (
     Book_id INT NOT NULL,
     Member_id INT NOT NULL,
     PlacedAt DATETIME NOT NULL,
-    Status ENUM('waiting','ready','cancelled') NOT NULL DEFAULT 'waiting',
+    Status ENUM('waiting','ready','cancelled','fulfilled') NOT NULL DEFAULT 'waiting',
     CONSTRAINT fk_hold_book FOREIGN KEY (Book_id) REFERENCES book(Book_id),
     CONSTRAINT fk_hold_member FOREIGN KEY (Member_id) REFERENCES member(Member_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -71,6 +71,7 @@ CREATE TABLE IF NOT EXISTS fine (
     Paid TINYINT(1) NOT NULL DEFAULT 0,
     PaidAt DATETIME NULL,
     CollectedBy INT NULL,
+    UNIQUE KEY uq_fine_loan (Loan_id),
     CONSTRAINT fk_fine_loan FOREIGN KEY (Loan_id) REFERENCES loan(Loan_id),
     CONSTRAINT fk_fine_staff FOREIGN KEY (CollectedBy) REFERENCES staff(Staff_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -82,6 +83,7 @@ CREATE TABLE IF NOT EXISTS review (
     Rating TINYINT NOT NULL,
     Comment TEXT,
     CreatedAt DATETIME NOT NULL,
+    UNIQUE KEY uq_review_member_book (Book_id, Member_id),
     CONSTRAINT fk_review_book FOREIGN KEY (Book_id) REFERENCES book(Book_id),
     CONSTRAINT fk_review_member FOREIGN KEY (Member_id) REFERENCES member(Member_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -106,8 +108,8 @@ INSERT INTO category (Category_id, Name) VALUES
 (3, 'History');
 
 INSERT INTO book (Book_id, Title, Author, ISBN, Category_id, CopiesTotal, CopiesAvailable, Year) VALUES
-(1, 'The Great Gatsby',       'F. Scott Fitzgerald', '978-0743273565', 1, 3, 2, 1925),
-(2, 'To Kill a Mockingbird',  'Harper Lee',          '978-0061935466', 1, 2, 1, 1960),
+(1, 'The Great Gatsby',       'F. Scott Fitzgerald', '978-0743273565', 1, 3, 3, 1925),
+(2, 'To Kill a Mockingbird',  'Harper Lee',          '978-0061935466', 1, 1, 1, 1960),
 (3, 'A Brief History of Time','Stephen Hawking',     '978-0553380163', 2, 2, 2, 1988),
 (4, 'The Selfish Gene',       'Richard Dawkins',     '978-0198788607', 2, 1, 1, 1976),
 (5, 'Sapiens',                'Yuval Noah Harari',   '978-0062316097', 3, 3, 3, 2011),
@@ -130,18 +132,14 @@ INSERT INTO loan (Loan_id, Book_id, Member_id, LoanDate, DueDate, ReturnDate) VA
 (2, 2, 2, '2023-03-10', '2023-03-24', NULL),
 (3, 3, 3, '2023-02-15', '2023-03-01', NULL);
 
--- Update copy counts to reflect active loans
-UPDATE book SET CopiesAvailable = CopiesAvailable - 1 WHERE Book_id IN (2, 3);
+-- Set available copies from the active loans
+UPDATE book b SET CopiesAvailable = CopiesTotal -
+    (SELECT COUNT(*) FROM loan l WHERE l.Book_id = b.Book_id AND l.ReturnDate IS NULL);
 
 -- Sample holds
 INSERT INTO hold (Hold_id, Book_id, Member_id, PlacedAt, Status) VALUES
 (1, 2, 3, '2023-03-11 10:00:00', 'waiting'),
 (2, 1, 2, '2023-03-05 14:30:00', 'ready');
-
--- Sample fine for returned-late loan (loan 1 was returned on time — no fine)
--- Fine for overdue loan 3
-INSERT INTO fine (Fine_id, Loan_id, Amount, Paid, PaidAt, CollectedBy) VALUES
-(1, 3, 2.50, 0, NULL, NULL);
 
 -- Sample reviews
 INSERT INTO review (Review_id, Book_id, Member_id, Rating, Comment, CreatedAt) VALUES

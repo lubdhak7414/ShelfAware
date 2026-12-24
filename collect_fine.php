@@ -24,9 +24,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'Fine not found or already collected.';
         } else {
             $stmt = $pdo->prepare(
-                "UPDATE fine SET Paid = 1, PaidAt = NOW(), CollectedBy = ? WHERE Fine_id = ?"
+                "UPDATE fine SET Paid = 1, PaidAt = NOW(), CollectedBy = ? WHERE Fine_id = ? AND Paid = 0"
             );
             $stmt->execute([$_SESSION['staff_id'], $fine_id]);
+            if ($stmt->rowCount() === 0) {
+                redirect('/collect_fine.php');
+            }
 
             $stmt = $pdo->prepare(
                 "INSERT INTO activity_log (Staff_id, Action, EntityType, EntityId, CreatedAt)
@@ -108,6 +111,7 @@ require __DIR__ . '/partials/header.php';
         <td class="fw-bold">$<?= number_format((float)$f['Amount'], 2) ?></td>
         <td>
             <form method="post" class="d-inline">
+                <?= csrf_field() ?>
                 <input type="hidden" name="fine_id" value="<?= e($f['Fine_id']) ?>">
                 <button type="submit" class="btn btn-sm btn-success"
                         onclick="return confirm('Mark fine #<?= e($f['Fine_id']) ?> as collected?')">

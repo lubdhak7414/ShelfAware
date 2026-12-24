@@ -34,7 +34,7 @@ ALTER USER 'youruser'@'localhost' IDENTIFIED WITH mysql_native_password BY 'your
 docker compose up --build
 ```
 
-The app runs at http://localhost:8080. The database is seeded automatically from `database.sql` on first start. Demo accounts are the same as above.
+The app runs at http://localhost:8080. The database is seeded automatically from `database.sql` on first start. Demo accounts are listed below.
 
 To stop and remove volumes:
 ```bash

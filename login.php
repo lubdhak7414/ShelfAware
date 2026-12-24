@@ -16,9 +16,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $member = $stmt->fetch();
 
     if ($member && password_verify($pass, $member['Password'])) {
+        session_regenerate_id(true);
+        $_SESSION = [];
         $_SESSION['member_id']   = $member['Member_id'];
         $_SESSION['member_name'] = $member['Name'];
         $next = $_GET['next'] ?? '/my_account.php';
+        // Only allow local paths, never another host
+        if (!is_string($next) || !preg_match('#^/(?![/\\\\])[^\\x00-\\x20\\\\]*$#', $next)) {
+            $next = '/my_account.php';
+        }
         redirect($next);
     } else {
         $error = 'Invalid email or password.';
@@ -42,6 +48,7 @@ require __DIR__ . '/partials/header.php';
 <?php endif; ?>
 
 <form method="post">
+    <?= csrf_field() ?>
     <div class="mb-3">
         <label for="email" class="form-label">Email Address</label>
         <input type="email" class="form-control" id="email" name="email"

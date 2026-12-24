@@ -31,12 +31,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if (!$member) {
                 $error = 'Member not found.';
-            } else {
-                // Reject if member already has an active loan for this book
-                $dup = $pdo->prepare("SELECT 1 FROM loan WHERE Book_id = ? AND Member_id = ? AND ReturnDate IS NULL");
-                $dup->execute([$book_id, $member_id]);
-                if ($dup->fetch()) {
-                    $error = 'This member already has an active loan for that book.';
+            }
+
+            if (!$error && $member) {
+                $pdo->beginTransaction();
+
+                // Take the copy first so two checkouts cannot both get the last one
+                $stmt = $pdo->prepare("UPDATE book SET CopiesAvailable = CopiesAvailable - 1 WHERE Book_id = ? AND CopiesAvailable > 0");
+                $stmt->execute([$book_id]);
+                if ($stmt->rowCount() === 0) {
+                    $pdo->rollBack();
+                    $error = 'No copies available to check out.';
+                } else {
+                    // Checked after the book row is locked, so two staff cannot both pass it
+                    $dup = $pdo->prepare("SELECT 1 FROM loan WHERE Book_id = ? AND Member_id = ? AND ReturnDate IS NULL");
+                    $dup->execute([$book_id, $member_id]);
+                    if ($dup->fetch()) {
+                        $pdo->rollBack();
+                        $error = 'This member already has an active loan for that book.';
+                    }
                 }
             }
 
@@ -46,11 +59,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $loan_id = $pdo->lastInsertId();
 
-                $stmt = $pdo->prepare("UPDATE book SET CopiesAvailable = CopiesAvailable - 1 WHERE Book_id = ?");
-                $stmt->execute([$book_id]);
+                // The member has the book now, so their hold on it is done
+                $stmt = $pdo->prepare("UPDATE hold SET Status = 'fulfilled' WHERE Book_id = ? AND Member_id = ? AND Status IN ('waiting','ready')");
+                $stmt->execute([$book_id, $member_id]);
 
                 $stmt = $pdo->prepare("INSERT INTO activity_log (Staff_id, Action, EntityType, EntityId, CreatedAt) VALUES (?, 'Checked out book', 'loan', ?, NOW())");
                 $stmt->execute([$_SESSION['staff_id'], $loan_id]);
+                $pdo->commit();
 
                 $msg = 'Book checked out successfully. Due in ' . LOAN_DAYS . ' days.';
             }
@@ -73,6 +88,7 @@ require __DIR__ . '/partials/header.php';
 <div class="card">
     <div class="card-body">
         <form method="post">
+            <?= csrf_field() ?>
             <div class="row g-3">
                 <div class="col-md-6">
                     <label class="form-label">Book</label>

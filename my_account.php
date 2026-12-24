@@ -11,7 +11,7 @@ $mid = (int)$_SESSION['member_id'];
 // Current loans (include renewals count and waiting hold count for renew eligibility)
 $stmt = $pdo->prepare(
     "SELECT l.*, b.Title,
-            (SELECT COUNT(1) FROM hold h WHERE h.Book_id = l.Book_id AND h.Status = 'waiting') AS WaitingHolds
+            (SELECT COUNT(1) FROM hold h WHERE h.Book_id = l.Book_id AND h.Status = 'waiting' AND h.Member_id <> l.Member_id) AS WaitingHolds
      FROM loan l
      JOIN book b ON l.Book_id = b.Book_id
      WHERE l.Member_id = ?
@@ -46,8 +46,8 @@ require __DIR__ . '/partials/header.php';
     <tbody>
     <?php foreach ($loans as $l): ?>
     <?php
-        $overdue   = !$l['ReturnDate'] && strtotime($l['DueDate']) < time();
-        $can_renew = !$l['ReturnDate'] && (int)$l['renewals'] < 2 && (int)$l['WaitingHolds'] === 0;
+        $overdue   = !$l['ReturnDate'] && $l['DueDate'] < date('Y-m-d');
+        $can_renew = !$l['ReturnDate'] && !$overdue && (int)$l['renewals'] < 2 && (int)$l['WaitingHolds'] === 0;
     ?>
     <tr class="<?= $overdue ? 'table-danger' : '' ?>">
         <td><?= e($l['Title']) ?></td>
@@ -82,6 +82,7 @@ require __DIR__ . '/partials/header.php';
                 'waiting'   => 'bg-warning text-dark',
                 'ready'     => 'bg-success',
                 'cancelled' => 'bg-secondary',
+                'fulfilled' => 'bg-info text-dark',
             }; ?>
             <span class="badge <?= $badge ?>"><?= e($h['Status']) ?></span>
         </td>
