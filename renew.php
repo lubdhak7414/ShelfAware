@@ -35,9 +35,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             // Check for an active hold (Status = waiting) on this book
             $hold_stmt = $pdo->prepare(
-                "SELECT 1 FROM hold WHERE Book_id = ? AND Status = 'waiting' LIMIT 1"
+                "SELECT 1 FROM hold WHERE Book_id = ? AND Status = 'waiting' AND Member_id <> ? LIMIT 1"
             );
-            $hold_stmt->execute([$loan['Book_id']]);
+            $hold_stmt->execute([$loan['Book_id'], $mid]);
             $has_hold = $hold_stmt->fetch();
 
             if ($has_hold) {
@@ -63,7 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // Fetch active loans for this member to show the renew form
 $stmt = $pdo->prepare(
     "SELECT l.*, b.Title, b.Book_id,
-            (SELECT COUNT(1) FROM hold h WHERE h.Book_id = l.Book_id AND h.Status = 'waiting') AS WaitingHolds
+            (SELECT COUNT(1) FROM hold h WHERE h.Book_id = l.Book_id AND h.Status = 'waiting' AND h.Member_id <> l.Member_id) AS WaitingHolds
      FROM loan l
      JOIN book b ON l.Book_id = b.Book_id
      WHERE l.Member_id = ? AND l.ReturnDate IS NULL

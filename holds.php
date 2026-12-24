@@ -17,14 +17,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($hold_id === 0 || !in_array($action, ['ready', 'cancelled'])) {
         $error = 'Invalid request.';
     } else {
-        $stmt = $pdo->prepare("UPDATE hold SET Status = ? WHERE Hold_id = ?");
+        // Only open holds can change: waiting -> ready, waiting or ready -> cancelled
+        $from = $action === 'ready' ? "('waiting')" : "('waiting','ready')";
+        $stmt = $pdo->prepare("UPDATE hold SET Status = ? WHERE Hold_id = ? AND Status IN $from");
         $stmt->execute([$action, $hold_id]);
 
-        $label = $action === 'ready' ? 'Marked hold ready' : 'Cancelled hold';
-        $stmt  = $pdo->prepare("INSERT INTO activity_log (Staff_id, Action, EntityType, EntityId, CreatedAt) VALUES (?, ?, 'hold', ?, NOW())");
-        $stmt->execute([$_SESSION['staff_id'], $label, $hold_id]);
+        if ($stmt->rowCount() === 0) {
+            $error = 'That hold no longer exists or is already closed.';
+        } else {
+            $label = $action === 'ready' ? 'Marked hold ready' : 'Cancelled hold';
+            $stmt  = $pdo->prepare("INSERT INTO activity_log (Staff_id, Action, EntityType, EntityId, CreatedAt) VALUES (?, ?, 'hold', ?, NOW())");
+            $stmt->execute([$_SESSION['staff_id'], $label, $hold_id]);
 
-        $msg = 'Hold updated.';
+            $msg = 'Hold updated.';
+        }
     }
 }
 
@@ -61,6 +67,7 @@ require __DIR__ . '/partials/header.php';
                 'waiting'   => 'bg-warning text-dark',
                 'ready'     => 'bg-success',
                 'cancelled' => 'bg-secondary',
+                'fulfilled' => 'bg-info text-dark',
             }; ?>
             <span class="badge <?= $badge ?>"><?= e($h['Status']) ?></span>
         </td>
@@ -72,6 +79,8 @@ require __DIR__ . '/partials/header.php';
                 <input type="hidden" name="hold_action" value="ready">
                 <button class="btn btn-sm btn-success">Mark Ready</button>
             </form>
+            <?php endif; ?>
+            <?php if (in_array($h['Status'], ['waiting', 'ready'], true)): ?>
             <form method="post" class="d-inline">
                 <?= csrf_field() ?>
                 <input type="hidden" name="hold_id" value="<?= e($h['Hold_id']) ?>">

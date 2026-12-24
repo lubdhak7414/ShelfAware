@@ -37,7 +37,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['place_hold'])) {
         redirect('/login.php?next=/book.php?id=' . $id);
     }
     $mid  = $_SESSION['member_id'];
-    $stmt = $pdo->prepare("SELECT 1 FROM hold WHERE Book_id = ? AND Member_id = ? AND Status = 'waiting'
+    $stmt = $pdo->prepare("SELECT 1 FROM hold WHERE Book_id = ? AND Member_id = ? AND Status IN ('waiting','ready')
                            UNION SELECT 1 FROM loan WHERE Book_id = ? AND Member_id = ? AND ReturnDate IS NULL");
     $stmt->execute([$id, $mid, $id, $mid]);
     if ((int)$book['CopiesAvailable'] > 0) {

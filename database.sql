@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS hold (
     Book_id INT NOT NULL,
     Member_id INT NOT NULL,
     PlacedAt DATETIME NOT NULL,
-    Status ENUM('waiting','ready','cancelled') NOT NULL DEFAULT 'waiting',
+    Status ENUM('waiting','ready','cancelled','fulfilled') NOT NULL DEFAULT 'waiting',
     CONSTRAINT fk_hold_book FOREIGN KEY (Book_id) REFERENCES book(Book_id),
     CONSTRAINT fk_hold_member FOREIGN KEY (Member_id) REFERENCES member(Member_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

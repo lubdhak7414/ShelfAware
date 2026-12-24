@@ -31,22 +31,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['delete_id'])) {
     $isbn  = trim($_POST['isbn'] ?? '');
     $cat   = (int)($_POST['category_id'] ?? 0);
     $total = (int)($_POST['copies_total'] ?? 1);
-    $avail = (int)($_POST['copies_available'] ?? 1);
     $year  = $_POST['year'] !== '' ? (int)$_POST['year'] : null;
 
     if ($title === '' || $author === '') {
         $error = 'Title and Author are required.';
-    } elseif ($total < 0 || $avail < 0 || $avail > $total) {
-        $error = 'Available copies must be between 0 and the total.';
-    } elseif (isset($_POST['book_id']) && $_POST['book_id'] !== '') {
-        $bid  = (int)$_POST['book_id'];
-        $stmt = $pdo->prepare("UPDATE book SET Title=?, Author=?, ISBN=?, Category_id=?, CopiesTotal=?, CopiesAvailable=?, Year=? WHERE Book_id=?");
-        $stmt->execute([$title, $author, $isbn, $cat, $total, $avail, $year, $bid]);
-        redirect('/manage_books.php?updated=1');
+    } elseif ($total < 0) {
+        $error = 'Total copies cannot be negative.';
     } else {
-        $stmt = $pdo->prepare("INSERT INTO book (Title, Author, ISBN, Category_id, CopiesTotal, CopiesAvailable, Year) VALUES (?, ?, ?, ?, ?, ?, ?)");
-        $stmt->execute([$title, $author, $isbn, $cat, $total, $avail, $year]);
-        redirect('/manage_books.php?added=1');
+        // Available copies are never taken from the form: they follow the active loans
+        try {
+            $pdo->beginTransaction();
+            if (isset($_POST['book_id']) && $_POST['book_id'] !== '') {
+                $bid  = (int)$_POST['book_id'];
+                $lock = $pdo->prepare("SELECT Book_id FROM book WHERE Book_id = ? FOR UPDATE");
+                $lock->execute([$bid]);
+                $lock->fetchAll();
+                $stmt = $pdo->prepare("SELECT COUNT(*) FROM loan WHERE Book_id = ? AND ReturnDate IS NULL");
+                $stmt->execute([$bid]);
+                $on_loan = (int)$stmt->fetchColumn();
+                if ($total < $on_loan) {
+                    $pdo->rollBack();
+                    $error = 'Total copies cannot be lower than the ' . $on_loan . ' currently on loan.';
+                } else {
+                    $stmt = $pdo->prepare("UPDATE book SET Title=?, Author=?, ISBN=?, Category_id=?, CopiesTotal=?, CopiesAvailable=?, Year=? WHERE Book_id=?");
+                    $stmt->execute([$title, $author, $isbn, $cat, $total, $total - $on_loan, $year, $bid]);
+                    $pdo->commit();
+                    redirect('/manage_books.php?updated=1');
+                }
+            } else {
+                $stmt = $pdo->prepare("INSERT INTO book (Title, Author, ISBN, Category_id, CopiesTotal, CopiesAvailable, Year) VALUES (?, ?, ?, ?, ?, ?, ?)");
+                $stmt->execute([$title, $author, $isbn, $cat, $total, $total, $year]);
+                $pdo->commit();
+                redirect('/manage_books.php?added=1');
+            }
+        } catch (PDOException $ex) {
+            $pdo->rollBack();
+            if ($ex->getCode() !== '23000') {
+                throw $ex;
+            }
+            $error = 'Please choose a valid category.';
+        }
     }
 }
 
@@ -121,11 +145,6 @@ require __DIR__ . '/partials/header.php';
                     <label class="form-label">Copies (Total)</label>
                     <input type="number" class="form-control" name="copies_total" min="1"
                            value="<?= e($edit_book['CopiesTotal'] ?? 1) ?>">
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label">Copies (Available)</label>
-                    <input type="number" class="form-control" name="copies_available" min="0"
-                           value="<?= e($edit_book['CopiesAvailable'] ?? 1) ?>">
                 </div>
             </div>
             <div class="mt-3">
