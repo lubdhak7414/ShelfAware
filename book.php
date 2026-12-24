@@ -20,7 +20,7 @@ if (!$book) {
     exit;
 }
 
-$message = '';
+$message = isset($_GET['reviewed']) ? 'Review saved. Thank you!' : '';
 $error   = '';
 
 // Members may only review books they have borrowed and returned
@@ -62,9 +62,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_review'])) {
     $comment = trim($_POST['comment'] ?? '');
 
     if ($has_returned) {
-        $stmt = $pdo->prepare("INSERT INTO review (Book_id, Member_id, Rating, Comment, CreatedAt) VALUES (?, ?, ?, ?, NOW())");
-        $stmt->execute([$id, $mid, $rating, $comment]);
-        $message = 'Review submitted. Thank you!';
+        // One review per member and book; lock the book so two posts cannot both insert
+        $pdo->beginTransaction();
+        $stmt = $pdo->prepare("SELECT Book_id FROM book WHERE Book_id = ? FOR UPDATE");
+        $stmt->execute([$id]);
+        $stmt->fetchAll();
+        $stmt = $pdo->prepare("SELECT Review_id FROM review WHERE Book_id = ? AND Member_id = ? ORDER BY Review_id DESC LIMIT 1");
+        $stmt->execute([$id, $mid]);
+        $existing = $stmt->fetchColumn();
+        if ($existing) {
+            $stmt = $pdo->prepare("UPDATE review SET Rating = ?, Comment = ?, CreatedAt = NOW() WHERE Review_id = ?");
+            $stmt->execute([$rating, $comment, $existing]);
+        } else {
+            $stmt = $pdo->prepare("INSERT INTO review (Book_id, Member_id, Rating, Comment, CreatedAt) VALUES (?, ?, ?, ?, NOW())");
+            $stmt->execute([$id, $mid, $rating, $comment]);
+        }
+        $pdo->commit();
+        redirect('/book.php?id=' . $id . '&reviewed=1');
     } else {
         $error = 'You can review a book after you have borrowed and returned it.';
     }

@@ -19,13 +19,21 @@ $stats = $pdo->query(
          SUM(CASE WHEN l.ReturnDate IS NOT NULL AND l.ReturnDate > l.DueDate  THEN 1 ELSE 0 END) AS LateReturns,
          ROUND(AVG(CASE WHEN l.ReturnDate IS NOT NULL AND l.ReturnDate > l.DueDate
                         THEN DATEDIFF(l.ReturnDate, l.DueDate) ELSE NULL END), 1)  AS AvgDaysOverdue,
-         COUNT(DISTINCT f.Fine_id)                                                AS TotalFines,
-         SUM(CASE WHEN f.Paid = 0 THEN 1 ELSE 0 END)                             AS UnpaidFines,
+         COALESCE(SUM(f.Fines), 0)                                                AS TotalFines,
+         COALESCE(SUM(f.Unpaid), 0)                                               AS UnpaidFines,
          COALESCE(SUM(f.Amount), 0)                                               AS TotalFineAmount,
-         COALESCE(SUM(CASE WHEN f.Paid = 0 THEN f.Amount ELSE 0 END), 0)         AS UnpaidFineAmount
+         COALESCE(SUM(f.UnpaidAmount), 0)                                         AS UnpaidFineAmount
      FROM member m
      LEFT JOIN loan l ON l.Member_id = m.Member_id
-     LEFT JOIN fine f ON f.Loan_id = l.Loan_id
+     LEFT JOIN (
+         SELECT Loan_id,
+                COUNT(*)                                         AS Fines,
+                SUM(Paid = 0)                                    AS Unpaid,
+                SUM(Amount)                                      AS Amount,
+                SUM(CASE WHEN Paid = 0 THEN Amount ELSE 0 END)   AS UnpaidAmount
+         FROM fine
+         GROUP BY Loan_id
+     ) f ON f.Loan_id = l.Loan_id
      GROUP BY m.Member_id
      ORDER BY TotalLoans DESC, m.Name ASC"
 )->fetchAll();

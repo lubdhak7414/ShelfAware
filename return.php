@@ -41,9 +41,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($diff->invert && $diff->days > 0) {
                 $days   = $diff->days;
                 $amount = $days * FINE_PER_DAY;
-                $stmt   = $pdo->prepare("INSERT INTO fine (Loan_id, Amount, Paid) VALUES (?, ?, 0)");
-                $stmt->execute([$loan_id, $amount]);
-                $fine_added = $amount;
+                // A loan has one fine: raise an unpaid one instead of adding a second
+                $stmt = $pdo->prepare("SELECT Fine_id, Paid FROM fine WHERE Loan_id = ? ORDER BY Fine_id LIMIT 1 FOR UPDATE");
+                $stmt->execute([$loan_id]);
+                $existing = $stmt->fetch();
+                if (!$existing) {
+                    $stmt = $pdo->prepare("INSERT INTO fine (Loan_id, Amount, Paid) VALUES (?, ?, 0)");
+                    $stmt->execute([$loan_id, $amount]);
+                    $fine_added = $amount;
+                } elseif (!$existing['Paid']) {
+                    $stmt = $pdo->prepare("UPDATE fine SET Amount = ? WHERE Fine_id = ?");
+                    $stmt->execute([$amount, $existing['Fine_id']]);
+                    $fine_added = $amount;
+                }
             }
 
             // Restore copy count
